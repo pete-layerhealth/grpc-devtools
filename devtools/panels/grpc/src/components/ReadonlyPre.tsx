@@ -72,14 +72,20 @@ const ReadonlyPre = ({
   ] = useState("");
   const [
     current,
-    _setCurrent,
-  ] = useState(2222);
-  const setCurrent = (n: number) => _setCurrent(n === 0 ? total : n);
+    setCurrent,
+  ] = useState(0);
   const [
     total,
-  ] = useState(5555);
-  const handlePrev = () => setCurrent((current + total - 1) % total);
-  const handleNext = () => setCurrent((current + 1) % total);
+    setTotal,
+  ] = useState<number>();
+  const handlePrev = () => {
+    if (!total || total === 0) return;
+    setCurrent(current === 0 ? total - 1 : current - 1);
+  };
+  const handleNext = () => {
+    if (!total || total === 0) return;
+    setCurrent((current + 1) % total);
+  };
   const handleClose = () => {
     toggleIsSearching(false);
     codeRef.current?.focus({ preventScroll: true });
@@ -90,16 +96,38 @@ const ReadonlyPre = ({
     object,
   ]);
 
+  useEffect(() => {
+    if (!isSearching || !searchingText.length) {
+      setTotal(undefined);
+      setCurrent(0);
+      return;
+    }
+    const numMatches = lines.reduce((acc, line) => {
+      return acc + (line.match(new RegExp(searchingText, "gi"))?.length ?? 0);
+    }, 0);
+    setTotal(numMatches);
+    setCurrent(0); // Reset to first match when search changes
+  }, [
+    lines,
+    searchingText,
+    isSearching,
+  ]);
   const highlightedHtml = useMemo(() => {
+    if (!isSearching || !searchingText.length) {
+      return { __html: lines.join("<br>") };
+    }
+
+    let matchCount = 0;
     const html = lines
       .map((line) => {
-        if (isSearching && searchingText.length) {
-          return line.replace(new RegExp(searchingText, "g"), (text) => {
-            return `<span class="bg-[#feff00]">${text}</span>`;
-          });
-        } else {
-          return line;
-        }
+        return line.replace(new RegExp(searchingText, "gi"), (text) => {
+          const isCurrentMatch = matchCount === current; // 0-based indexing
+          const highlightClass = isCurrentMatch
+            ? "bg-[#ff6b35] text-white" // Orange highlight for current match
+            : "bg-[#feff00]"; // Yellow highlight for other matches
+          matchCount++;
+          return `<span class="${highlightClass}">${text}</span>`;
+        });
       })
       .join("<br>");
 
@@ -108,6 +136,7 @@ const ReadonlyPre = ({
     lines,
     searchingText,
     isSearching,
+    current,
   ]);
 
   const handleFocus = () => {
@@ -136,6 +165,40 @@ const ReadonlyPre = ({
       object,
     ],
   );
+
+  // Scroll to current search target
+  useEffect(() => {
+    if (!isSearching || !searchingText.length || !codeRef.current) return;
+
+    const codeElement = codeRef.current;
+    if (!codeElement) return;
+
+    // Find all highlighted spans
+    const spans = codeElement.querySelectorAll('span[class*="bg-"]');
+    if (spans.length === 0) return;
+
+    // Get the current match span (current is 1-indexed, spans are 0-indexed)
+    const currentSpan = spans[current - 1] as HTMLElement;
+    if (!currentSpan) return;
+
+    // Calculate the position of the current match
+    const spanRect = currentSpan.getBoundingClientRect();
+    const containerRect = codeElement.getBoundingClientRect();
+
+    // Calculate the scroll position to center the current match
+    const scrollTop =
+      codeElement.scrollTop + spanRect.top - containerRect.top - containerRect.height / 2;
+
+    // Smooth scroll to the current match
+    codeElement.scrollTo({
+      top: Math.max(0, scrollTop),
+      behavior: "smooth",
+    });
+  }, [
+    current,
+    isSearching,
+    searchingText,
+  ]);
   const handleScroll: React.UIEventHandler<HTMLDivElement> = (e) => {
     updateMarginTop(e);
     updateClassName();
@@ -181,8 +244,8 @@ const ReadonlyPre = ({
             <Input
               value={searchingText}
               onChange={setSearchingText}
-              current={current}
-              total={total}
+              current={current + 1} // Display 1-based for user
+              total={total ?? 0}
               onPrev={handlePrev}
               onNext={handleNext}
               onClose={handleClose}

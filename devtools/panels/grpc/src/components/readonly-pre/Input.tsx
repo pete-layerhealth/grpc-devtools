@@ -76,7 +76,7 @@ const Input = ({
         autoFocus
       ></input>
 
-      {!!total && false ? (
+      {total !== undefined ? (
         <span className="text-[#5f6367] dark:text-[#9aa0a6] whitespace-nowrap mx-1">
           {current} of {total}
         </span>
@@ -84,12 +84,8 @@ const Input = ({
         <></>
       )}
 
-      {false && (
-        <>
-          <IconPrev onClick={onPrev} disabled={!total}></IconPrev>
-          <IconNext onClick={onNext} disabled={!total}></IconNext>
-        </>
-      )}
+      <IconPrev onClick={onPrev} disabled={!total}></IconPrev>
+      <IconNext onClick={onNext} disabled={!total}></IconNext>
     </div>
   );
 };
